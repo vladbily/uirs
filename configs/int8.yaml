@@ -1,0 +1,13 @@
+# Q1 — динамическая квантизация B1; профиль рассчитан на Apple Silicon.
+model_id: Q1
+source_checkpoint: artifacts/B1/model
+checkpoint: artifacts/Q1/model
+backend: onnx
+precision: int8
+quantization_config: arm64
+onnx_file: onnx/model_qint8_arm64.onnx
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512

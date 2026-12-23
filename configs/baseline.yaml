@@ -1,0 +1,12 @@
+# B0 — исходная модель. После первого скачивания зафиксировать revision.
+model_id: B0
+source_checkpoint: BAAI/bge-small-en-v1.5
+revision: null
+checkpoint: artifacts/B0/model
+backend: torch
+precision: fp32
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512

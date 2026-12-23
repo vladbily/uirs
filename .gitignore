@@ -1,0 +1,21 @@
+.DS_Store
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.cache/
+.env
+
+/data/
+/artifacts/
+/docs/
+
+# Случайно сохранённые веса и матрицы вне каталога artifacts.
+*.safetensors
+*.onnx
+*.onnx_data
+*.pt
+*.pth
+*.npy
+*.npz

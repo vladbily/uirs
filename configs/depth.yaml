@@ -1,0 +1,12 @@
+# D2 — пример обычного сокращения глубины до шести блоков.
+model_id: D2
+source_checkpoint: artifacts/B0/model
+checkpoint: artifacts/D2/model
+backend: torch
+precision: fp32
+num_layers: 6
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512

@@ -1,0 +1,15 @@
+# B2 — обычное дообучение исходной модели, контроль для фаз 5–6.
+model_id: B2
+source_checkpoint: artifacts/B0/model
+checkpoint: artifacts/B2/model
+backend: torch
+precision: fp32
+training_loss: ranking
+train_epochs: 2
+learning_rate: 0.00002
+train_batch_size: 16
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512
