@@ -10,6 +10,7 @@ __pycache__/
 /data/
 /artifacts/
 /docs/
+/results/
 
 # Случайно сохранённые веса и матрицы вне каталога artifacts.
 *.safetensors
@@ -19,3 +20,5 @@ __pycache__/
 *.pth
 *.npy
 *.npz
+
+AGENTS.md
