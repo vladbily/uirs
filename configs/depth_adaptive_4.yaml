@@ -1,0 +1,11 @@
+model_id: D7
+source_checkpoint: artifacts/D4/model
+checkpoint: artifacts/D7/model
+backend: torch
+precision: fp32
+num_layers: 4
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512

@@ -1,7 +1,7 @@
-# B0 — исходная модель. После первого скачивания зафиксировать revision.
+# B0 — исходная модель. Зафиксированная версия Hugging Face.
 model_id: B0
 source_checkpoint: BAAI/bge-small-en-v1.5
-revision: null
+revision: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
 checkpoint: artifacts/B0/model
 backend: torch
 precision: fp32

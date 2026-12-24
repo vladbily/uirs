@@ -1,0 +1,11 @@
+model_id: D6
+source_checkpoint: artifacts/D4/model
+checkpoint: artifacts/D6/model
+backend: torch
+precision: fp32
+num_layers: 6
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512

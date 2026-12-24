@@ -1,0 +1,12 @@
+model_id: P4
+source_checkpoint: artifacts/B0/model
+checkpoint: artifacts/P4/model
+backend: torch
+precision: fp32
+prune_ratio: 0.10
+prune_criterion: activation
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512

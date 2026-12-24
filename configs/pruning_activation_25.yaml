@@ -1,0 +1,12 @@
+model_id: P5
+source_checkpoint: artifacts/B0/model
+checkpoint: artifacts/P5/model
+backend: torch
+precision: fp32
+prune_ratio: 0.25
+prune_criterion: activation
+split: validation
+seed: 42
+threads: 1
+batch_size: 32
+max_length: 512
