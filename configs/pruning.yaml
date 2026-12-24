@@ -1,4 +1,4 @@
-# P2 — пример удаления 25% FFN-нейронов по magnitude.
+# P2 — пример удаления 25% нейронов FFN по величине весов.
 model_id: P2
 source_checkpoint: artifacts/B0/model
 checkpoint: artifacts/P2/model

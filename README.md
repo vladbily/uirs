@@ -8,11 +8,13 @@
 
 ```bash
 uv sync --locked
-uv run python -m src.data.dataset --train-pairs
-uv run python -m src.models.embedding --config configs/baseline.yaml
-uv run python -m src.experiments.run_experiment --config configs/baseline.yaml --quality-only
-uv run python -m src.experiments.demo --config configs/baseline.yaml --query "Does exercise improve cardiovascular health?" --k 5
+uv run python -m main data --train-pairs
+uv run python -m main baseline --config configs/baseline.yaml
+uv run python -m main evaluate --config configs/baseline.yaml --quality-only
+uv run python -m main demo --config configs/baseline.yaml --query "Does exercise improve cardiovascular health?" --k 5
 ```
+
+`uv run python -m main --help` выводит все команды. Для параметров конкретной команды, например `evaluate`, используй `uv run python -m main evaluate --help`.
 
 SciFact содержит 5 183 документа. Из исходных 809 размеченных train-запросов 647 идут в train и 162 в validation по seed 42. Все 300 исходных test-запросов сохраняются. Оценки активаций и дообучение используют train. При обучении используется один положительный документ на запрос, а пары с общими известными положительными документами и дубликатами текста фильтруются.
 
@@ -20,11 +22,13 @@ SciFact содержит 5 183 документа. Из исходных 809 р�
 
 Версия BGE задана в `configs/baseline.yaml`, версии зависимостей — в `uv.lock`.
 
+Общие пути и значения по умолчанию собраны в `src/config/settings.py`. Параметры из YAML конкретной модели имеют приоритет. Общие операции с файлами находятся в `src/utils/files.py`.
+
 ```bash
-uv run python -m src.evaluation.sts
-uv run python -m src.experiments.series --through 4
-uv run python -m src.experiments.series --through 7
-uv run python -m src.experiments.plot_results --split validation
+uv run python -m main sts
+uv run python -m main series --through 4
+uv run python -m main series --through 7
+uv run python -m main plot --split validation
 ```
 
 `--through 4` запускает базовые B0 и B1, динамический INT8 Q1 и прунинг по весам P1–P3. `--through 7` добавляет прунинг по активациям P4–P6, дообучение P7 и B2, эксперименты с глубиной D1–D8 и комбинации C1a/C1b и C2. Каждая модель оценивается в отдельном процессе. Серия повторно использует завершённые измерения для совпадающих конфигураций и записывает обоснование выбора родительских моделей в `results/validation_selection.json`. Допустимая потеря nDCG@10 задаётся через `--max-ndcg-loss` и по умолчанию составляет 0,02.
@@ -32,11 +36,11 @@ uv run python -m src.experiments.plot_results --split validation
 ### Подготовка и оценка P2
 
 ```bash
-uv run python -m src.optimization.pruning --config configs/pruning.yaml
-uv run python -m src.experiments.run_experiment --config configs/pruning.yaml --sts
+uv run python -m main prune --config configs/pruning.yaml
+uv run python -m main evaluate --config configs/pruning.yaml --sts
 ```
 
-Демопоиск выводит сохранённые метрики модели с параметром `--metrics-split validation` или `--metrics-split test`. Преобразования реализованы в `src/optimization/`. У каждого варианта собственные ID, конфигурация и каталог артефактов. Q1 использует профиль ARM64. Для x86 профиль задаётся в конфигурации модели.
+Команды `onnx`, `depth` и `train` также принимают `--config`. Демопоиск выводит сохранённые метрики модели с параметром `--metrics-split validation` или `--metrics-split test`. У каждого варианта собственные ID, конфигурация и каталог артефактов. Q1 использует профиль ARM64. Для x86 профиль задаётся в конфигурации модели.
 
 ## Измерения на CPU
 
@@ -47,10 +51,10 @@ uv run python -m src.experiments.run_experiment --config configs/pruning.yaml --
 Состав тестовой серии и допустимая потеря nDCG@10 задаются при создании протокола. Пример включает B0 и Q1 с порогом 0,02.
 
 ```bash
-uv run python -m src.experiments.final_protocol freeze \
+uv run python -m main final freeze \
   --config configs/baseline.yaml --config configs/int8.yaml \
   --max-ndcg-loss 0.02 --approved-by "$(git config user.name)"
-uv run python -m src.experiments.final_protocol evaluate
+uv run python -m main final evaluate
 ```
 
 `results/final_protocol.json` связывает оценку с весами, версиями данных и кода, параметрами запуска и автором протокола. Каждый прогон сохраняет метрики и условия запуска в `results/runs/<run_id>/run.json`, а поисковую выдачу — в `retrieval.json`. Из завершённых прогонов собираются локальная таблица `results/metrics.csv` и графики в `results/plots/`. Положительное значение `ndcg_delta_vs_baseline` означает снижение качества. В `summary.json` сохраняются Парето-варианты и модели, которые укладываются в порог потери качества на test.

@@ -1,34 +1,32 @@
-"""SciFact preparation, fixed query splits and training pairs."""
+"""Подготовка SciFact, фиксированных разбиений и обучающих пар."""
 
-import argparse
 import csv
 import json
-from pathlib import Path
 import random
+from itertools import combinations
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile
 
 from beir import util
 from beir.datasets.data_loader import GenericDataLoader
+from datasets import load_dataset
 
-from src.common import file_hashes, query_text, read_json, write_json, write_text
-
-DATA = Path("data")
-SCIFACT = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip"
-FILES = ("corpus.jsonl", "queries.jsonl", "qrels/train.tsv", "qrels/test.tsv")
-SPLITS = ("train", "validation", "test")
+from src.config.settings import Settings
+from src.retrieval.query import query_text
+from src.utils.files import file_hashes, read_json, write_json, write_text
 
 
 def document_text(doc):
+    """Объединяет заголовок и основной текст документа для векторизации."""
     return " ".join((doc.get("title") or "", doc.get("text") or "")).strip()
 
 
 def download_scifact(destination):
+    """Скачивает SciFact из BEIR с резервной загрузкой через Hugging Face."""
     try:
-        return Path(util.download_and_unzip(SCIFACT, str(destination)))
+        return Path(util.download_and_unzip(Settings.SCIFACT_URL, str(destination)))
     except (OSError, ValueError, BadZipFile):
-        from datasets import load_dataset
-
         root = destination / "scifact"
         (root / "qrels").mkdir(parents=True, exist_ok=True)
         for subset in ("corpus", "queries"):
@@ -44,36 +42,39 @@ def download_scifact(destination):
 
 
 def read_scifact(data_dir):
+    """Загружает и проверяет корпус, запросы и оценки релевантности SciFact."""
     loader = GenericDataLoader(data_folder=str(data_dir / "scifact"))
     corpus, train, train_qrels = loader.load("train")
-    # BEIR filters its query dictionary after loading a split.
+    # BEIR оставляет в словаре только запросы последнего загруженного разбиения.
     loader.queries, loader.qrels = {}, {}
     _, test, test_qrels = loader.load("test")
     counts = (len(corpus), len(train), len(test))
-    if counts != (5183, 809, 300):
-        raise ValueError(f"Unexpected SciFact document/train/test counts: {counts}")
+    if counts != Settings.SCIFACT_COUNTS:
+        raise ValueError(f"Неожиданное число документов и запросов train/test в SciFact: {counts}")
     for doc_id, doc in corpus.items():
         if not document_text(doc):
-            raise ValueError(f"Empty SciFact document: {doc_id}")
+            raise ValueError(f"Пустой документ SciFact: {doc_id}")
     for queries, qrels in ((train, train_qrels), (test, test_qrels)):
         for qid, labels in qrels.items():
             if not queries[qid].strip() or labels.keys() - corpus.keys():
-                raise ValueError(f"Invalid SciFact query or document IDs: {qid}")
+                raise ValueError(f"Пустой запрос SciFact или неизвестные ID его документов: {qid}")
     return corpus, train, train_qrels, test, test_qrels
 
 
-def split_train_ids(query_ids, seed=42):
+def split_train_ids(query_ids, seed=Settings.SEED):
+    """Делит идентификаторы обучающих запросов на train и validation по заданному seed."""
     ids = sorted(query_ids)
     random.Random(seed).shuffle(ids)
-    count = round(len(ids) * 0.2)
+    count = round(len(ids) * Settings.SCIFACT_VALIDATION_FRACTION)
     return sorted(ids[count:]), sorted(ids[:count])
 
 
-def prepare_splits(data_dir=DATA):
+def prepare_splits(data_dir=Settings.DATA_DIR):
+    """Создаёт или проверяет фиксированные разбиения запросов SciFact."""
     root = data_dir / "scifact"
-    if not all((root / name).is_file() for name in FILES):
+    if not all((root / name).is_file() for name in Settings.SCIFACT_FILES):
         if root.exists():
-            raise ValueError(f"Incomplete SciFact dataset: {root}")
+            raise ValueError(f"Неполный набор файлов SciFact: {root}")
         data_dir.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=data_dir) as temporary:
             download_scifact(Path(temporary)).rename(root)
@@ -82,28 +83,29 @@ def prepare_splits(data_dir=DATA):
     positive_ids = [qid for qid, labels in train_qrels.items() if any(rel > 0 for rel in labels.values())]
     train, validation = split_train_ids(positive_ids)
     expected = {
-        "seed": 42,
-        "version": file_hashes(root, FILES),
+        "seed": Settings.SEED,
+        "version": file_hashes(root, Settings.SCIFACT_FILES),
         "train": train,
         "validation": validation,
         "test": sorted(test),
     }
-    groups = [set(expected[split]) for split in SPLITS]
-    if not all(groups) or any(groups[i] & groups[j] for i in range(3) for j in range(i)):
-        raise ValueError("SciFact query splits must be nonempty and disjoint")
+    groups = [set(expected[split]) for split in Settings.SCIFACT_SPLITS]
+    if not all(groups) or any(left & right for left, right in combinations(groups, 2)):
+        raise ValueError("Разбиения запросов SciFact должны быть непустыми и непересекающимися.")
     path = data_dir / "splits.json"
     if path.exists():
         saved = read_json(path)
         if saved != expected:
-            raise ValueError(f"Saved splits do not match SciFact files or seed: {path}")
+            raise ValueError(f"Сохранённые разбиения не соответствуют файлам SciFact или seed: {path}")
         return saved
     write_json(path, expected)
     return expected
 
 
-def load_scifact(split, data_dir=DATA, *, splits=None):
-    if split not in SPLITS:
-        raise ValueError(f"Unknown SciFact split: {split}")
+def load_scifact(split, data_dir=Settings.DATA_DIR, *, splits=None):
+    """Возвращает общий корпус и запросы с оценками релевантности для выбранного разбиения."""
+    if split not in Settings.SCIFACT_SPLITS:
+        raise ValueError(f"Неизвестное разбиение SciFact: {split}")
     if splits is None:
         splits = prepare_splits(data_dir)
     corpus, train, train_qrels, test, test_qrels = read_scifact(data_dir)
@@ -113,6 +115,7 @@ def load_scifact(split, data_dir=DATA, *, splits=None):
 
 
 def make_train_pairs(corpus, queries, qrels):
+    """Формирует пары из запроса и первого релевантного документа по порядку ID."""
     rows = []
     for qid in sorted(queries):
         positives = sorted(doc_id for doc_id, score in qrels[qid].items() if score > 0)
@@ -127,23 +130,10 @@ def make_train_pairs(corpus, queries, qrels):
     return rows
 
 
-def prepare_train_pairs(data_dir=DATA):
-    rows = make_train_pairs(*load_scifact("train", data_dir))
+def prepare_train_pairs(data_dir=Settings.DATA_DIR, *, splits=None):
+    """Формирует и сохраняет обучающие пары из разбиения train."""
+    rows = make_train_pairs(*load_scifact("train", data_dir, splits=splits))
     if not rows:
-        raise ValueError("No SciFact training pairs")
+        raise ValueError("В SciFact нет обучающих пар.")
     write_text(data_dir / "train_pairs.jsonl", "".join(json.dumps(row) + "\n" for row in rows))
     return rows
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--train-pairs", action="store_true")
-    args = parser.parse_args()
-    splits = prepare_splits()
-    print({split: len(splits[split]) for split in SPLITS})
-    if args.train_pairs:
-        print(f"Training pairs: {len(prepare_train_pairs())}")
-
-
-if __name__ == "__main__":
-    main()
